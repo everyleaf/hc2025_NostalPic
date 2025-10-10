@@ -1,0 +1,23 @@
+<div id="<%= dom_id memory %>" class="w-full bg-white rounded-lg shadow-md overflow-hidden my-5">
+  <% if memory.image_url.present? %>
+    <%= image_tag memory.image_url, class: "w-full h-96 object-cover", alt: memory.title %>
+  <% end %>
+
+  <div class="p-4">
+    <h3 class="font-bold text-xl mb-2"><%= memory.title %></h3>
+
+    <% if memory.year.present? %>
+      <p class="text-gray-600 text-sm mb-2">
+        <%= memory.year %><%= memory.month.present? ? "/#{memory.month}" : "" %>
+      </p>
+    <% end %>
+
+    <% if memory.description.present? %>
+      <p class="text-gray-700 mb-3"><%= memory.description %></p>
+    <% end %>
+
+    <p class="text-gray-500 text-xs">
+      📍 <%= memory.latitude %>, <%= memory.longitude %>
+    </p>
+  </div>
+</div>

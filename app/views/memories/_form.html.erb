@@ -1,0 +1,120 @@
+<%= form_with(model: memory, class: "contents") do |form| %>
+  <% if memory.errors.any? %>
+    <div id="error_explanation" class="bg-red-50 text-red-500 px-3 py-2 font-medium rounded-md mt-3">
+      <h2><%= pluralize(memory.errors.count, "error") %> prohibited this memory from being saved:</h2>
+
+      <ul class="list-disc ml-6">
+        <% memory.errors.each do |error| %>
+          <li><%= error.full_message %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <div class="my-5">
+    <%= form.label :title %>
+    <%= form.text_field :title, id: "memory_title", class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full", {"border-gray-400 focus:outline-blue-600": memory.errors[:title].none?, "border-red-400 focus:outline-red-600": memory.errors[:title].any?}] %>
+  </div>
+
+  <div class="my-5">
+    <label class="block font-medium mb-2">Select Location on Map</label>
+    <div id="map" style="height: 400px; width: 100%; border-radius: 0.375rem;" class="border border-gray-400"></div>
+  </div>
+
+  <div class="my-5">
+    <%= form.label :latitude %>
+    <%= form.text_field :latitude, id: "memory_latitude", readonly: true, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full bg-gray-50", {"border-gray-400 focus:outline-blue-600": memory.errors[:latitude].none?, "border-red-400 focus:outline-red-600": memory.errors[:latitude].any?}] %>
+  </div>
+
+  <div class="my-5">
+    <%= form.label :longitude %>
+    <%= form.text_field :longitude, id: "memory_longitude", readonly: true, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full bg-gray-50", {"border-gray-400 focus:outline-blue-600": memory.errors[:longitude].none?, "border-red-400 focus:outline-red-600": memory.errors[:longitude].any?}] %>
+  </div>
+
+  <div class="my-5">
+    <%= form.label :year %>
+    <%= form.number_field :year, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full", {"border-gray-400 focus:outline-blue-600": memory.errors[:year].none?, "border-red-400 focus:outline-red-600": memory.errors[:year].any?}] %>
+  </div>
+
+  <div class="my-5">
+    <%= form.label :month %>
+    <%= form.number_field :month, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full", {"border-gray-400 focus:outline-blue-600": memory.errors[:month].none?, "border-red-400 focus:outline-red-600": memory.errors[:month].any?}] %>
+  </div>
+
+  <div class="my-5">
+    <%= form.label :image_url, "Street View Image URL (auto-generated)" %>
+    <%= form.text_field :image_url, id: "memory_image_url", readonly: true, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full bg-gray-50", {"border-gray-400 focus:outline-blue-600": memory.errors[:image_url].none?, "border-red-400 focus:outline-red-600": memory.errors[:image_url].any?}] %>
+  </div>
+
+  <div class="my-5">
+    <%= form.label :description %>
+    <%= form.textarea :description, rows: 4, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full", {"border-gray-400 focus:outline-blue-600": memory.errors[:description].none?, "border-red-400 focus:outline-red-600": memory.errors[:description].any?}] %>
+  </div>
+
+  <div class="inline">
+    <%= form.submit class: "w-full sm:w-auto rounded-md px-3.5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white inline-block font-medium cursor-pointer" %>
+  </div>
+<% end %>
+
+<script>
+let map;
+let marker;
+const apiKey = '<%= ENV['GOOGLE_MAPS_API_KEY'] %>';
+
+function initMap() {
+  // デフォルトの位置（東京）
+  const defaultLocation = { lat: 35.6762, lng: 139.6503 };
+
+  // 地図を初期化
+  map = new google.maps.Map(document.getElementById('map'), {
+    center: defaultLocation,
+    zoom: 12
+  });
+
+  // 既存の緯度経度がある場合は、その位置にマーカーを表示
+  const latInput = document.getElementById('memory_latitude');
+  const lngInput = document.getElementById('memory_longitude');
+
+  if (latInput.value && lngInput.value) {
+    const existingLocation = {
+      lat: parseFloat(latInput.value),
+      lng: parseFloat(lngInput.value)
+    };
+    map.setCenter(existingLocation);
+    addMarker(existingLocation);
+  }
+
+  // 地図をクリックしたときの処理
+  map.addListener('click', function(event) {
+    const location = {
+      lat: event.latLng.lat(),
+      lng: event.latLng.lng()
+    };
+    addMarker(location);
+    updateFormFields(location);
+  });
+}
+
+function addMarker(location) {
+  // 既存のマーカーがあれば削除
+  if (marker) {
+    marker.setMap(null);
+  }
+
+  // 新しいマーカーを追加
+  marker = new google.maps.Marker({
+    position: location,
+    map: map
+  });
+}
+
+function updateFormFields(location) {
+  // 緯度経度を入力
+  document.getElementById('memory_latitude').value = location.lat;
+  document.getElementById('memory_longitude').value = location.lng;
+
+  // Street View画像URLを生成
+  const imageUrl = `https://maps.googleapis.com/maps/api/streetview?size=600x400&location=${location.lat},${location.lng}&key=${apiKey}`;
+  document.getElementById('memory_image_url').value = imageUrl;
+}
+</script>
