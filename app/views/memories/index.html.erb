@@ -1,4 +1,4 @@
-<% content_for :title, "Memories" %>
+<% content_for :title, "NostalPic" %>
 
 <div class="w-full">
   <% if notice.present? %>
@@ -6,8 +6,11 @@
   <% end %>
 
   <div class="flex justify-between items-center">
-    <h1 class="font-bold text-4xl">Memories</h1>
-    <%= link_to "New memory", new_memory_path, class: "rounded-md px-3.5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white block font-medium" %>
+    <div class="flex items-center gap-4">
+      <%= image_tag "logo.png", alt: "NostalPic Logo", class: "h-12 w-12 object-contain" %>
+      <h1 class="font-bold text-4xl">NostalPic</h1>
+    </div>
+    <%= link_to "新しい思い出", new_memory_path, class: "rounded-md px-3.5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white block font-medium" %>
   </div>
 
   <div id="memories" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-8">
@@ -16,9 +19,9 @@
         <div class="relative group">
           <%= render memory %>
           <div class="flex gap-2 mt-2">
-            <%= link_to "Show", memory, class: "flex-1 text-center rounded-md px-3.5 py-2 bg-gray-100 hover:bg-gray-50 text-sm font-medium" %>
-            <%= link_to "Edit", edit_memory_path(memory), class: "flex-1 text-center rounded-md px-3.5 py-2 bg-gray-100 hover:bg-gray-50 text-sm font-medium" %>
-            <%= button_to "Delete", memory, method: :delete, class: "flex-1 rounded-md px-3.5 py-2 text-white bg-red-600 hover:bg-red-500 text-sm font-medium cursor-pointer", data: { turbo_confirm: "Are you sure?" } %>
+            <%= link_to "表示", memory, class: "flex-1 text-center rounded-md px-3.5 py-2 bg-gray-100 hover:bg-gray-50 text-sm font-medium" %>
+            <%= link_to "編集", edit_memory_path(memory), class: "flex-1 text-center rounded-md px-3.5 py-2 bg-gray-100 hover:bg-gray-50 text-sm font-medium" %>
+            <%= button_to "削除", memory, method: :delete, class: "flex-1 rounded-md px-3.5 py-2 text-white bg-red-600 hover:bg-red-500 text-sm font-medium cursor-pointer", data: { turbo_confirm: "本当に削除しますか？" } %>
           </div>
         </div>
       <% end %>

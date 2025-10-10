@@ -1,7 +1,7 @@
 <%= form_with(model: memory, class: "contents") do |form| %>
   <% if memory.errors.any? %>
     <div id="error_explanation" class="bg-red-50 text-red-500 px-3 py-2 font-medium rounded-md mt-3">
-      <h2><%= pluralize(memory.errors.count, "error") %> prohibited this memory from being saved:</h2>
+      <h2><%= memory.errors.count %>件のエラーにより保存できませんでした：</h2>
 
       <ul class="list-disc ml-6">
         <% memory.errors.each do |error| %>
@@ -17,18 +17,56 @@
   </div>
 
   <div class="my-5">
-    <label class="block font-medium mb-2">Select Location on Map</label>
-    <div id="map" style="height: 400px; width: 100%; border-radius: 0.375rem;" class="border border-gray-400"></div>
+    <label class="block font-medium mb-2">地図で場所を選択（マーカーをドラッグするとストリートビューが表示されます）</label>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div id="map" style="height: 600px; width: 100%; border-radius: 0.375rem;" class="border border-gray-400"></div>
+      <div id="pano" style="height: 600px; width: 100%; border-radius: 0.375rem;" class="border border-gray-400"></div>
+    </div>
   </div>
 
-  <div class="my-5">
-    <%= form.label :latitude %>
-    <%= form.text_field :latitude, id: "memory_latitude", readonly: true, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full bg-gray-50", {"border-gray-400 focus:outline-blue-600": memory.errors[:latitude].none?, "border-red-400 focus:outline-red-600": memory.errors[:latitude].any?}] %>
-  </div>
+  <!-- 位置情報とビューパラメータを左右に分ける -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 my-5">
+    <!-- 左側：位置情報 -->
+    <div class="space-y-5">
+      <div>
+        <%= form.label :latitude %>
+        <%= form.text_field :latitude, id: "memory_latitude", readonly: true, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full bg-gray-50", {"border-gray-400 focus:outline-blue-600": memory.errors[:latitude].none?, "border-red-400 focus:outline-red-600": memory.errors[:latitude].any?}] %>
+      </div>
 
-  <div class="my-5">
-    <%= form.label :longitude %>
-    <%= form.text_field :longitude, id: "memory_longitude", readonly: true, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full bg-gray-50", {"border-gray-400 focus:outline-blue-600": memory.errors[:longitude].none?, "border-red-400 focus:outline-red-600": memory.errors[:longitude].any?}] %>
+      <div>
+        <%= form.label :longitude %>
+        <%= form.text_field :longitude, id: "memory_longitude", readonly: true, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full bg-gray-50", {"border-gray-400 focus:outline-blue-600": memory.errors[:longitude].none?, "border-red-400 focus:outline-red-600": memory.errors[:longitude].any?}] %>
+      </div>
+
+      <%= form.hidden_field :pano_id, id: "memory_pano_id" %>
+    </div>
+
+    <!-- 右側：ビューパラメータ -->
+    <div class="space-y-5">
+      <div>
+        <%= form.label :heading, "向き (0-360度、0=北)" %>
+        <div class="flex items-center gap-4 mt-2">
+          <%= form.range_field :heading, id: "memory_heading", min: 0, max: 360, step: 1, value: memory.heading || 104, class: "flex-1" %>
+          <span id="heading_value" class="text-sm font-medium w-12">104°</span>
+        </div>
+      </div>
+
+      <div>
+        <%= form.label :pitch, "上下角度 (-90から90度、0=水平)" %>
+        <div class="flex items-center gap-4 mt-2">
+          <%= form.range_field :pitch, id: "memory_pitch", min: -90, max: 90, step: 1, value: memory.pitch || 0, class: "flex-1" %>
+          <span id="pitch_value" class="text-sm font-medium w-12">0°</span>
+        </div>
+      </div>
+
+      <div>
+        <%= form.label :fov, "視野角 (0-120度、小さいほどズームイン)" %>
+        <div class="flex items-center gap-4 mt-2">
+          <%= form.range_field :fov, id: "memory_fov", min: 0, max: 120, step: 1, value: memory.fov || 90, class: "flex-1" %>
+          <span id="fov_value" class="text-sm font-medium w-12">90°</span>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="my-5">
@@ -41,10 +79,7 @@
     <%= form.number_field :month, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full", {"border-gray-400 focus:outline-blue-600": memory.errors[:month].none?, "border-red-400 focus:outline-red-600": memory.errors[:month].any?}] %>
   </div>
 
-  <div class="my-5">
-    <%= form.label :image_url, "Street View Image URL (auto-generated)" %>
-    <%= form.text_field :image_url, id: "memory_image_url", readonly: true, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full bg-gray-50", {"border-gray-400 focus:outline-blue-600": memory.errors[:image_url].none?, "border-red-400 focus:outline-red-600": memory.errors[:image_url].any?}] %>
-  </div>
+  <%= form.hidden_field :image_url, id: "memory_image_url" %>
 
   <div class="my-5">
     <%= form.label :description %>
@@ -59,17 +94,63 @@
 <script>
 let map;
 let marker;
+let panorama;
+let isMapInitialized = false;
 const apiKey = '<%= ENV['GOOGLE_MAPS_API_KEY'] %>';
 
-function initMap() {
-  // デフォルトの位置（東京）
-  const defaultLocation = { lat: 35.6762, lng: 139.6503 };
+// Turboによるページ遷移後も地図を初期化するためのイベントリスナー
+document.addEventListener('turbo:load', function() {
+  // 地図要素が存在し、まだ初期化されていない場合のみ初期化
+  const mapElement = document.getElementById('map');
+  if (mapElement && typeof google !== 'undefined' && google.maps && !isMapInitialized) {
+    initializeMap();
+  }
+});
+
+// ページから離れる時にフラグをリセット
+document.addEventListener('turbo:before-render', function() {
+  isMapInitialized = false;
+});
+
+// 通常のページロード時の初期化（Google Maps APIのコールバック）
+window.initMap = function() {
+  // 既に初期化されている場合はスキップ
+  if (isMapInitialized) return;
+
+  const mapElement = document.getElementById('map');
+  if (!mapElement) return;
+
+  initializeMap();
+};
+
+function initializeMap() {
+  isMapInitialized = true;
+
+  // デフォルトの位置（東京駅）
+  const defaultLocation = { lat: 35.6816722977559, lng: 139.7647972181016 };
 
   // 地図を初期化
   map = new google.maps.Map(document.getElementById('map'), {
     center: defaultLocation,
-    zoom: 12
+    zoom: 15,
+    streetViewControl: false
   });
+
+  // ストリートビューパノラマを初期化
+  panorama = new google.maps.StreetViewPanorama(
+    document.getElementById('pano'),
+    {
+      pov: {
+        heading: parseFloat(document.getElementById('memory_heading').value) || 104,
+        pitch: parseFloat(document.getElementById('memory_pitch').value) || 0
+      },
+      zoom: 1,
+      visible: false
+      // sourcesは指定しない（初期表示は関数側で制御）
+    }
+  );
+
+  map.setStreetView(panorama);
 
   // 既存の緯度経度がある場合は、その位置にマーカーを表示
   const latInput = document.getElementById('memory_latitude');
@@ -82,6 +163,11 @@ function initMap() {
     };
     map.setCenter(existingLocation);
     addMarker(existingLocation);
+    showStreetView(existingLocation);
+  } else {
+    // 新規作成時は東京駅の特定のパノラマID（地上）を使用
+    const tokyoStationPanoId = 'YiwyC3PeJgk7GqOwRPAOQQ';
+    initializeWithPanoId(defaultLocation, tokyoStationPanoId);
   }
 
   // 地図をクリックしたときの処理
@@ -92,7 +178,100 @@ function initMap() {
     };
     addMarker(location);
     updateFormFields(location);
+    showStreetView(location);
   });
+
+  // ストリートビューのPOV（視点）が変更されたときの処理
+  panorama.addListener('pov_changed', function() {
+    const pov = panorama.getPov();
+    updatePanoramaValues(pov);
+  });
+
+  // ストリートビューの位置が変更されたときの処理
+  panorama.addListener('position_changed', function() {
+    const position = panorama.getPosition();
+    if (position) {
+      const location = {
+        lat: position.lat(),
+        lng: position.lng()
+      };
+      // マーカーの位置も更新
+      if (marker) {
+        marker.setPosition(position);
+      }
+      // 緯度経度フィールドを更新
+      document.getElementById('memory_latitude').value = location.lat;
+      document.getElementById('memory_longitude').value = location.lng;
+      updatePanoId();
+      updateStreetViewUrl();
+    }
+  });
+
+  // ストリートビューのズームが変更されたときの処理
+  panorama.addListener('zoom_changed', function() {
+    const zoom = panorama.getZoom();
+    // ズームレベル（0-5）をFOV（0-120）に変換
+    // zoom 0 = fov 180, zoom 1 = fov 90, zoom 2 = fov 45, etc.
+    const fov = 180 / Math.pow(2, zoom);
+    const fovClamped = Math.max(0, Math.min(120, fov));
+
+    document.getElementById('memory_fov').value = Math.round(fovClamped);
+    document.getElementById('fov_value').textContent = Math.round(fovClamped) + '°';
+    updateStreetViewUrl();
+  });
+
+  // スライダーの変更を監視
+  setupSliders();
+}
+
+function initializeWithPanoId(location, panoId) {
+  // フォームに値を設定
+  document.getElementById('memory_latitude').value = location.lat;
+  document.getElementById('memory_longitude').value = location.lng;
+  document.getElementById('memory_pano_id').value = panoId;
+
+  // マーカーとストリートビューを表示
+  addMarker(location);
+  panorama.setPano(panoId);
+
+  // パノラマのPOVを設定
+  panorama.setPov({
+    heading: 104,
+    pitch: 0
+  });
+
+  panorama.setVisible(true);
+  updateStreetViewUrl();
+
+  console.log('東京駅のストリートビューを表示:', panoId);
+}
+
+function showStreetView(location) {
+  // ユーザーが選択した場所はそのまま表示（地下も含む）
+  panorama.setPosition(location);
+  panorama.setVisible(true);
+
+  // パノラマIDを更新（少し遅延させてパノラマが読み込まれるのを待つ）
+  setTimeout(function() {
+    updatePanoId();
+    updateStreetViewUrl();
+  }, 500);
+}
+
+function updatePanoramaValues(pov) {
+  // heading を 0-360 の範囲に正規化
+  let heading = pov.heading;
+  if (heading < 0) {
+    heading += 360;
+  }
+
+  document.getElementById('memory_heading').value = Math.round(heading);
+  document.getElementById('heading_value').textContent = Math.round(heading) + '°';
+
+  document.getElementById('memory_pitch').value = Math.round(pov.pitch);
+  document.getElementById('pitch_value').textContent = Math.round(pov.pitch) + '°';
+
+  updateStreetViewUrl();
 }
 
 function addMarker(location) {
@@ -101,10 +280,21 @@ function addMarker(location) {
     marker.setMap(null);
   }
 
-  // 新しいマーカーを追加
+  // 新しいマーカーを追加（ドラッグ可能に）
   marker = new google.maps.Marker({
     position: location,
-    map: map
+    map: map,
+    draggable: true
+  });
+
+  // マーカーがドラッグされたときの処理
+  marker.addListener('dragend', function(event) {
+    const newLocation = {
+      lat: event.latLng.lat(),
+      lng: event.latLng.lng()
+    };
+    updateFormFields(newLocation);
+    showStreetView(newLocation);
   });
 }
 
@@ -114,7 +304,87 @@ function updateFormFields(location) {
   document.getElementById('memory_longitude').value = location.lng;
 
   // Street View画像URLを生成
-  const imageUrl = `https://maps.googleapis.com/maps/api/streetview?size=600x400&location=${location.lat},${location.lng}&key=${apiKey}`;
-  document.getElementById('memory_image_url').value = imageUrl;
+  updateStreetViewUrl();
+}
+
+function updatePanoId() {
+  const panoId = panorama.getPano();
+  if (panoId) {
+    document.getElementById('memory_pano_id').value = panoId;
+  }
+}
+
+function updateStreetViewUrl() {
+  const panoId = document.getElementById('memory_pano_id').value;
+  const heading = document.getElementById('memory_heading').value;
+  const pitch = document.getElementById('memory_pitch').value;
+  const fov = document.getElementById('memory_fov').value;
+
+  let imageUrl;
+  if (panoId) {
+    // pano IDがある場合はそれを使用（地上/地下を正確に区別）
+    imageUrl = `https://maps.googleapis.com/maps/api/streetview?size=600x400&pano=${panoId}&heading=${heading}&pitch=${pitch}&fov=${fov}&key=${apiKey}`;
+  } else {
+    // pano IDがない場合は緯度経度を使用
+    const lat = document.getElementById('memory_latitude').value;
+    const lng = document.getElementById('memory_longitude').value;
+    if (lat && lng) {
+      imageUrl = `https://maps.googleapis.com/maps/api/streetview?size=600x400&location=${lat},${lng}&heading=${heading}&pitch=${pitch}&fov=${fov}&key=${apiKey}`;
+    }
+  }
+
+  if (imageUrl) {
+    document.getElementById('memory_image_url').value = imageUrl;
+  }
+}
+
+function setupSliders() {
+  const headingSlider = document.getElementById('memory_heading');
+  const pitchSlider = document.getElementById('memory_pitch');
+  const fovSlider = document.getElementById('memory_fov');
+
+  const headingValue = document.getElementById('heading_value');
+  const pitchValue = document.getElementById('pitch_value');
+  const fovValue = document.getElementById('fov_value');
+
+  // 初期値を表示
+  headingValue.textContent = headingSlider.value + '°';
+  pitchValue.textContent = pitchSlider.value + '°';
+  fovValue.textContent = fovSlider.value + '°';
+
+  // スライダーの変更イベント
+  headingSlider.addEventListener('input', function() {
+    headingValue.textContent = this.value + '°';
+    // スライダーからの変更をパノラマに反映
+    if (panorama && panorama.getVisible()) {
+      const pov = panorama.getPov();
+      pov.heading = parseFloat(this.value);
+      panorama.setPov(pov);
+    }
+    updateStreetViewUrl();
+  });
+
+  pitchSlider.addEventListener('input', function() {
+    pitchValue.textContent = this.value + '°';
+    // スライダーからの変更をパノラマに反映
+    if (panorama && panorama.getVisible()) {
+      const pov = panorama.getPov();
+      pov.pitch = parseFloat(this.value);
+      panorama.setPov(pov);
+    }
+    updateStreetViewUrl();
+  });
+
+  fovSlider.addEventListener('input', function() {
+    fovValue.textContent = this.value + '°';
+    // FOVをズームレベルに変換してパノラマに反映
+    if (panorama && panorama.getVisible()) {
+      const fov = parseFloat(this.value);
+      // fov から zoom レベルへの逆変換: zoom = log2(180/fov)
+      const zoom = Math.log2(180 / Math.max(1, fov));
+      panorama.setZoom(Math.max(0, Math.min(5, zoom)));
+    }
+    updateStreetViewUrl();
+  });
 }
 </script>

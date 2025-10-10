@@ -8,8 +8,8 @@
   <%= render @memory %>
 
   <div class="flex flex-wrap gap-2 mt-4">
-    <%= link_to "← Back to memories", memories_path, class: "flex-1 text-center rounded-md px-3.5 py-2.5 bg-gray-100 hover:bg-gray-50 inline-block font-medium" %>
-    <%= link_to "Edit", edit_memory_path(@memory), class: "flex-1 text-center rounded-md px-3.5 py-2.5 bg-gray-100 hover:bg-gray-50 inline-block font-medium" %>
-    <%= button_to "Delete", @memory, method: :delete, form_class: "flex-1", class: "w-full rounded-md px-3.5 py-2.5 text-white bg-red-600 hover:bg-red-500 font-medium cursor-pointer", data: { turbo_confirm: "Are you sure?" } %>
+    <%= link_to "← 一覧に戻る", memories_path, class: "flex-1 text-center rounded-md px-3.5 py-2.5 bg-gray-100 hover:bg-gray-50 inline-block font-medium" %>
+    <%= link_to "編集", edit_memory_path(@memory), class: "flex-1 text-center rounded-md px-3.5 py-2.5 bg-gray-100 hover:bg-gray-50 inline-block font-medium" %>
+    <%= button_to "削除", @memory, method: :delete, form_class: "flex-1", class: "w-full rounded-md px-3.5 py-2.5 text-white bg-red-600 hover:bg-red-500 font-medium cursor-pointer", data: { turbo_confirm: "本当に削除しますか？" } %>
   </div>
 </div>

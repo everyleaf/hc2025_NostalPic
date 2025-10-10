@@ -1,0 +1,22 @@
+ja:
+  activerecord:
+    models:
+      memory: 思い出
+    attributes:
+      memory:
+        title: タイトル
+        latitude: 緯度
+        longitude: 経度
+        year: 年
+        month: 月
+        image_url: 画像URL
+        description: 説明
+        heading: 向き
+        pitch: 上下角度
+        fov: 視野角
+        pano_id: パノラマID
+  helpers:
+    submit:
+      memory:
+        create: 作成する
+        update: 更新する

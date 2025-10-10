@@ -65,6 +65,6 @@ class MemoriesController < ApplicationController
 
     # Only allow a list of trusted parameters through.
     def memory_params
-      params.expect(memory: [ :title, :latitude, :longitude, :year, :month, :image_url, :description ])
+      params.expect(memory: [ :title, :latitude, :longitude, :year, :month, :image_url, :description, :heading, :pitch, :fov, :pano_id ])
     end
 end
