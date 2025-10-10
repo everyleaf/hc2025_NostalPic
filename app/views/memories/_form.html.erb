@@ -70,13 +70,26 @@
   </div>
 
   <div class="my-5">
-    <%= form.label :year %>
-    <%= form.number_field :year, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full", {"border-gray-400 focus:outline-blue-600": memory.errors[:year].none?, "border-red-400 focus:outline-red-600": memory.errors[:year].any?}] %>
+    <label class="block font-medium mb-2">📅 撮影時期を選択</label>
+    <div id="date-selector-container" class="hidden">
+      <select id="date-selector" class="block shadow-sm rounded-md border border-gray-400 px-3 py-2 w-full focus:outline-blue-600">
+        <option value="">利用可能な撮影時期を選択...</option>
+      </select>
+      <p class="text-xs text-gray-600 mt-1">この場所で利用可能な撮影時期から選択できます</p>
+    </div>
+    <div id="date-loading" class="text-sm text-gray-500">場所を選択すると撮影時期が表示されます</div>
   </div>
 
-  <div class="my-5">
-    <%= form.label :month %>
-    <%= form.number_field :month, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full", {"border-gray-400 focus:outline-blue-600": memory.errors[:month].none?, "border-red-400 focus:outline-red-600": memory.errors[:month].any?}] %>
+  <div class="grid grid-cols-2 gap-4">
+    <div>
+      <%= form.label :year %>
+      <%= form.number_field :year, id: "memory_year", placeholder: "例: 2023", class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full", {"border-gray-400 focus:outline-blue-600": memory.errors[:year].none?, "border-red-400 focus:outline-red-600": memory.errors[:year].any?}] %>
+    </div>
+
+    <div>
+      <%= form.label :month %>
+      <%= form.number_field :month, id: "memory_month", placeholder: "例: 8", min: 1, max: 12, class: ["block shadow-sm rounded-md border px-3 py-2 mt-2 w-full", {"border-gray-400 focus:outline-blue-600": memory.errors[:month].none?, "border-red-400 focus:outline-red-600": memory.errors[:month].any?}] %>
+    </div>
   </div>
 
   <%= form.hidden_field :image_url, id: "memory_image_url" %>
@@ -145,7 +158,18 @@ function initializeMap() {
         pitch: parseFloat(document.getElementById('memory_pitch').value) || 0
       },
       zoom: 1,
-      visible: false
+      visible: false,
+      // コントロールを有効化
+      panControl: true,
+      panControlOptions: {
+        position: google.maps.ControlPosition.LEFT_TOP
+      },
+      zoomControl: true,
+      addressControl: true,
+      linksControl: true,
+      fullscreenControl: true,
+      // タイムマシンコントロールを明示的に有効化
+      enableCloseButton: false
       // sourcesは指定しない（初期表示は関数側で制御）
     }
   );
@@ -205,6 +229,17 @@ function initializeMap() {
       updatePanoId();
       updateStreetViewUrl();
     }
+  });
+
+  // パノラマが変更されたときの処理（時計アイコンで過去の写真を選択した時など）
+  panorama.addListener('pano_changed', function() {
+    updatePanoId();
+    updateStreetViewUrl();
+    // 日付情報を取得して更新
+    updateDateFromPanorama();
+
+    // デバッグ: パノラマの情報を確認
+    checkPanoramaTimeInfo();
   });
 
   // ストリートビューのズームが変更されたときの処理
@@ -386,5 +421,148 @@ function setupSliders() {
     }
     updateStreetViewUrl();
   });
+}
+
+function updateDateFromPanorama() {
+  // パノラマIDを使って詳細情報を取得し、撮影日時をフォームに反映
+  const panoId = panorama.getPano();
+  if (!panoId) return;
+
+  const streetViewService = new google.maps.StreetViewService();
+  streetViewService.getPanorama({
+    pano: panoId
+  }, function(data, status) {
+    if (status === google.maps.StreetViewStatus.OK && data.imageDate) {
+      // imageDate形式: "2023-08" または "2023-08-15"
+      const dateParts = data.imageDate.split('-');
+      if (dateParts.length >= 2) {
+        const year = parseInt(dateParts[0]);
+        const month = parseInt(dateParts[1]);
+
+        document.getElementById('memory_year').value = year;
+        document.getElementById('memory_month').value = month;
+
+        console.log('撮影日:', data.imageDate);
+      }
+    }
+  });
+}
+
+let availableDates = [];
+
+function checkPanoramaTimeInfo() {
+  const panoId = panorama.getPano();
+  if (!panoId) return;
+
+  document.getElementById('date-loading').classList.remove('hidden');
+  document.getElementById('date-selector-container').classList.add('hidden');
+
+  const streetViewService = new google.maps.StreetViewService();
+  streetViewService.getPanorama({
+    pano: panoId
+  }, function(data, status) {
+    if (status === google.maps.StreetViewStatus.OK) {
+      console.log('=== パノラマ情報 ===');
+      console.log('Pano ID:', panoId);
+      console.log('撮影日:', data.imageDate);
+      console.log('場所:', data.location);
+
+      availableDates = [];
+
+      // 現在のパノラマの日付を追加
+      if (data.imageDate) {
+        availableDates.push({
+          panoId: panoId,
+          date: data.imageDate,
+          description: '現在の表示'
+        });
+      }
+
+      // timeプロパティから過去の写真を探す
+      if (data.time && Array.isArray(data.time)) {
+        console.log('Time情報:', data.time);
+        data.time.forEach(function(timeData) {
+          if (timeData.pano && timeData.pano !== panoId) {
+            // 各パノラマの情報を取得
+            streetViewService.getPanorama({
+              pano: timeData.pano
+            }, function(panoData, panoStatus) {
+              if (panoStatus === google.maps.StreetViewStatus.OK && panoData.imageDate) {
+                availableDates.push({
+                  panoId: timeData.pano,
+                  date: panoData.imageDate,
+                  description: panoData.location ? panoData.location.description : ''
+                });
+                updateDateSelector();
+              }
+            });
+          }
+        });
+      }
+
+      // 少し待ってから更新（非同期処理のため）
+      setTimeout(updateDateSelector, 500);
+
+      console.log('完全なデータ:', data);
+      console.log('==================');
+    } else {
+      document.getElementById('date-loading').textContent = 'この場所の日付情報を取得できませんでした';
+    }
+  });
+}
+
+function updateDateSelector() {
+  if (availableDates.length === 0) {
+    document.getElementById('date-loading').textContent = '撮影時期の情報がありません（手動で入力してください）';
+    return;
+  }
+
+  // 日付でソート（新しい順）
+  availableDates.sort((a, b) => b.date.localeCompare(a.date));
+
+  // 重複を削除
+  const uniqueDates = availableDates.filter((date, index, self) =>
+    index === self.findIndex((d) => d.date === date.date)
+  );
+
+  const selector = document.getElementById('date-selector');
+  selector.innerHTML = '<option value="">撮影時期を選択...</option>';
+
+  uniqueDates.forEach(function(dateInfo) {
+    const parts = dateInfo.date.split('-');
+    const year = parts[0];
+    const month = parts[1];
+    const displayText = `${year}年${month}月`;
+
+    const option = document.createElement('option');
+    option.value = JSON.stringify(dateInfo);
+    option.textContent = displayText;
+    selector.appendChild(option);
+  });
+
+  // イベントリスナーを設定
+  selector.removeEventListener('change', handleDateSelection);
+  selector.addEventListener('change', handleDateSelection);
+
+  document.getElementById('date-loading').classList.add('hidden');
+  document.getElementById('date-selector-container').classList.remove('hidden');
+
+  console.log('利用可能な日付:', uniqueDates);
+}
+
+function handleDateSelection(e) {
+  if (!e.target.value) return;
+
+  const dateInfo = JSON.parse(e.target.value);
+  const parts = dateInfo.date.split('-');
+
+  // 年月フィールドを更新
+  document.getElementById('memory_year').value = parseInt(parts[0]);
+  document.getElementById('memory_month').value = parseInt(parts[1]);
+
+  // パノラマを変更
+  if (dateInfo.panoId && dateInfo.panoId !== panorama.getPano()) {
+    panorama.setPano(dateInfo.panoId);
+  }
 }
 </script>
